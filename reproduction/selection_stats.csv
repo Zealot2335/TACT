@@ -1,0 +1,10 @@
+quantity,value
+mean_diff,0.011034
+group_lo,-0.006845
+group_hi,0.029514
+cluster_lo,-0.011485
+cluster_hi,0.024173
+test_cluster_lo,-0.003275
+test_cluster_hi,0.020125
+positive,7.0
+signflip_p,0.27575

@@ -1,0 +1,65 @@
+\begin{thebibliography}{9}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[{AllenBi21}(2026)]{data}
+{AllenBi21}.
+\newblock {HPT dataset: format and sliding annotations}.
+\newblock
+  \url{https://huggingface.co/datasets/AllenBi21/HTT-dataset/blob/main/FORMAT.md},
+  2026.
+
+\bibitem[{ARQ-CRISP}(2021)]{arq}
+{ARQ-CRISP}.
+\newblock {Slip detection dataset 2021}.
+\newblock \url{https://github.com/ARQ-CRISP/slip_detection_dataset_2021}, 2021.
+\newblock Commit a536ee3.
+
+\bibitem[Chen et~al.(2018)Chen, Khamis, Birznieks, Lepora, and Redmond]{chen}
+Wei Chen, Heba Khamis, Ingvars Birznieks, Nathan~F. Lepora, and Stephen~J.
+  Redmond.
+\newblock Tactile sensors for friction estimation and incipient slip
+  detection---toward dexterous robotic manipulation: A review.
+\newblock \emph{IEEE Sensors Journal}, 18\penalty0 (22):\penalty0 9049--9064,
+  2018.
+
+\bibitem[Geurts et~al.(2006)Geurts, Ernst, and Wehenkel]{trees}
+Pierre Geurts, Damien Ernst, and Louis Wehenkel.
+\newblock Extremely randomized trees.
+\newblock \emph{Machine Learning}, 63\penalty0 (1):\penalty0 3--42, 2006.
+
+\bibitem[{HTT project}(2026)]{htt}
+{HTT project}.
+\newblock {Heterogeneous Tactile Transformer} inference code.
+\newblock \url{https://github.com/jxbi1010/HTT}, 2026.
+\newblock Revision 2e5b0b1.
+
+\bibitem[Janes et~al.(2009)Janes, Longton, and Pepe]{janes}
+Holly Janes, Gary Longton, and Margaret~S. Pepe.
+\newblock Accommodating covariates in receiver operating characteristic
+  analysis.
+\newblock \emph{Stata Journal}, 9\penalty0 (1):\penalty0 17--39, 2009.
+
+\bibitem[Neto(2018)]{neto}
+Elias~Chaibub Neto.
+\newblock Using permutations to detect, quantify and correct for confounding in
+  machine learning predictions, 2018.
+\newblock arXiv:1805.07465.
+
+\bibitem[Wyk and Falco(2018)]{van}
+Karl~Van Wyk and Joseph~A. Falco.
+\newblock Calibration and analysis of tactile sensors as slip detectors.
+\newblock In \emph{IEEE International Conference on Robotics and Automation
+  (ICRA)}, pages 2744--2751, 2018.
+
+\bibitem[Zenha et~al.(2021)Zenha, Denoun, Coppola, and Jamone]{zenha}
+Rodrigo Zenha, Brice Denoun, Claudio Coppola, and Lorenzo Jamone.
+\newblock Tactile slip detection in the wild leveraging distributed sensing of
+  both normal and shear forces.
+\newblock In \emph{IEEE/RSJ International Conference on Intelligent Robots and
+  Systems (IROS)}, pages 2708--2713, 2021.
+
+\end{thebibliography}

@@ -1,0 +1,372 @@
+% CVPR 2026 Paper Template; see https://github.com/cvpr-org/author-kit
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE  - PLEASE UPDATE FOR FINAL VERSION
+% \usepackage{cvpr}              % To produce the CAMERA-READY version
+\usepackage[review]{cvpr}      % To produce the REVIEW version
+% \usepackage[pagenumbers]{cvpr} % To force page numbers, e.g. for an arXiv version
+
+% Import additional packages in the preamble file, before hyperref
+\input{preamble}
+
+% It is strongly recommended to use hyperref, especially for the review version.
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+%%%%%%%%% PAPER ID  - PLEASE UPDATE
+\def\paperID{*****} % *** Enter the Paper ID here
+\def\confName{CVPR}
+\def\confYear{2026}
+
+%%%%%%%%% TITLE - PLEASE UPDATE
+\title{How Much Can a Frame Index Predict? A Timing Audit of Tactile Slip Detection}
+
+%%%%%%%%% AUTHORS - PLEASE UPDATE
+\author{Anonymous Authors\\Paper ID \paperID}
+
+\begin{document}
+\maketitle
+% Place running review numbers at the outer edge of each column on TeX Live 2026.
+\makeatletter
+\iftoggle{cvprfinal}{}{\runninglinenumbers
+\def\makeLineNumberRunning{\if@firstcolumn\makeLineNumberLeft\else\makeLineNumberRight\fi}}
+\makeatother
+\begin{abstract}
+When can a frame counter outperform a tactile sensor at detecting slip? We study 405 sliding episodes from four sensors in the Heterogeneous Paired Tactile (HPT) dataset. Under leave-one-probe-out evaluation, frame index alone achieves ROC AUCs of 0.840--0.929 for incipient slip. We vary the maximum time difference between positive and negative examples from distinct trials and derive the expected AUC under reassignment at fixed recording positions. On 9DTact, adding the frame index to tactile features improves unrestricted cross-trial concordance by 2.39 percentage points. Within five frames the same change costs 2.47 points. Both paired 95\% intervals exclude zero. We then intervene on the frame counter alone. Advancing it by five samples changes mean AUC by only .0013 but changes the first-alarm outcome in 15 of 348 trials. On 90 pick-and-place trials from a second dataset, tactile features plus elapsed index outperform the clock alone by 0.051 and 0.053 AUC under pose and object holdout, respectively. These results show how the choice of comparison pairs can change which detector an offline evaluation favors.
+
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Consider two trials of a robot sliding a probe across a tactile surface. At frame 30 the first trial is labeled incipient slip and the second is still static. A controller that must prioritize one contact needs a score that orders these trials correctly. A conventional AUC also rewards comparisons between that first trial and much later frames deep in gross slip. Such comparisons may be easy even for a controller with no tactile input.
+
+Incipient slip is attractive for feedback because it can precede gross sliding \cite{chen}. Earlier work examined how sampling, windows and acquisition conditions affect slip detection \cite{van}. The public Heterogeneous Tactile Transformer (HTT) release \cite{htt,data} allows us to ask a complementary question across optical and taxel sensors. How much ranking performance survives when a score keeps its location in the recording but loses its association with the specific trial?
+
+We study how recording position affects both detector selection and first-alarm timing. We measure how much a frame-index baseline transfers to unseen probe tips. We trace rankings across temporal neighborhoods and pair exact matching with an exact rank-sum calculation for a restricted shuffle. We test whether model preferences survive the change in comparison set, including a temporal neural baseline and frozen HTT features, and replicate the audit on an independent uSkin dataset. All results refer to the released labels. We evaluate frozen HTT features with a new classifier. We do not infer closed-loop grasp stability from an offline score.
+
+\section{Data and experimental design}
+\label{sec:data}
+Table~\ref{tab:support} summarizes the 213,415 frames. Figure~\ref{fig:timing} shows how the positive windows concentrate near the start of optical recordings. We use all processed sliding episodes with the released \texttt{sliding\_labels\_bracket} annotations \cite{data}. Each frame has one of three labels, static, incipient or gross slip. We train three-class models and use the incipient probability as the ranking score. Each sensor has four probe groups. We fit on three and test on the fourth, cycling through all four. An episode stays entirely in one fold. Sensor models are separate. Frame indices start at zero and use the native sample grid of each recording. The same index on two sensors need not denote the same elapsed time.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\caption{Evaluation support. Pairs compare opposite binary labels at an identical probe and index. All 1,889 positive frames have a control. Pairs reuse frames and episodes.}
+\label{tab:support}
+\begin{tabular}{lrrrrr}
+\toprule
+Sensor & Episodes & Frames & Incipient & Prevalence & Pairs\\\midrule
+Xela uSkin &104&108,649&515&0.47\%&12,383\\
+TAC-02 &100&54,717&500&0.91\%&11,104\\
+GelSight Mini &101&25,149&454&1.81\%&9,033\\
+9DTact &100&24,900&420&1.69\%&8,330\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.88\textwidth]{timing.pdf}
+\caption{Fraction of available trials labeled incipient at each index, split by probe. Each panel uses its own native index scale. Concentrated windows give the clock a predictive signal.}
+\label{fig:timing}
+\end{figure*}
+
+\subsection{Inputs and controls}
+\textbf{Clock} receives the raw index alone. \textbf{Level} receives a reference-subtracted taxel vector or an optical descriptor. For images we take every fourth pixel along each axis, subtract the corresponding reference and average RGB differences over a $4\times4$ spatial grid. Six global statistics give the mean absolute difference and standard deviation per channel. \textbf{Touch} adds the change from five samples earlier, clamped at the first frame, and the Euclidean norms of the level and change vectors. \textbf{Both} adds the index to Touch. Neither force readings nor friction diagnostics enter any model. Reference availability is assumed, as in the released files.
+
+\section{Two ways to control for recording position}
+\label{sec:control}
+We fit extremely randomized trees \cite{trees} with 32 trees per seed, minimum leaf size five and otherwise scikit-learn 1.7.2 defaults. The additional \textbf{TCN} baseline reads only Level sequences. A pointwise projection and ReLU feed four residual causal convolutions of width 48, kernel size three and dilations 1, 2, 4 and 8. The receptive field is 31 samples. Each branch uses left zero padding, ReLU and 0.1 dropout. A pointwise head outputs three logits. We standardize features on training frames, clip to $[-8,8]$, and train for 25 epochs with AdamW (learning rate 0.002, default weight decay 0.01), unweighted cross entropy and batches of 16 episodes, masking right padding. All models average probabilities over seeds 17, 29 and 43. Neither early padding nor lag clamping guarantees invariance to recording position.
+
+\subsection{Matched concordance}
+Following the logic of covariate-adjusted ROC analysis \cite{janes}, we restrict the comparisons defining a ranking score. Within a held-out probe let $P_t$ and $N_t$ contain the incipient and other frames at index $t$. With $h(a,b)=\mathbf{1}[a>b]+\frac12\mathbf{1}[a=b]$, define
+\begin{equation}
+ C=\frac{\sum_t\sum_{i\in P_t}\sum_{j\in N_t}h(s_i,s_j)}
+ {\sum_t |P_t||N_t|}.
+ \label{eq:matched}
+\end{equation}
+An index-only rule ties on every pair. Each pair receives equal weight within a probe. We report the arithmetic mean of the four probe scores alongside conventional within-probe AUC. This removes cross-model comparisons between folds. Matching changes the mix of negative stages and the weight of each positive, so the difference between AUC and $C$ has no direct causal interpretation.
+
+\subsection{Expected AUC under an index-preserving shuffle}
+Restricted permutations can quantify how much predictive performance survives within-group reassignment \cite{neto}. Here predictions stay fixed as a multiset at each index. We uniformly permute their episode assignments within that index, separately in each test fold. Let $r_i$ be the ascending midrank of score $s_i$ among all frames in the fold, $\bar r_t$ its mean at index $t$, and $n_+,n_-$ the class counts. Linearity of the Wilcoxon rank sum gives
+\begin{equation}
+ \mathbb E_{\pi}[\mathrm{AUC}_{\pi}]
+ =\frac{\sum_t |P_t|\bar r_t-n_+(n_++1)/2}{n_+n_-}.
+ \label{eq:shuffle}
+\end{equation}
+Indeed, every positive position at $t$ receives each available rank there with equal probability. Substituting its mean rank into the usual AUC identity yields the expression, including ties. This calculation preserves the original class counts and comparison set. It needs no Monte Carlo sampling. The reassignment breaks temporal continuity, so we use it as a score diagnostic, without a permutation significance test.
+
+\section{Results}
+\label{sec:results}
+\begin{table*}[t]
+\centering
+\small
+\caption{Gain is observed AUC minus shuffle expectation, computed before rounding. All columns average probes equally.}
+\label{tab:main}
+\begin{tabular}{llrrrr@{\qquad}llrrrr}
+\toprule
+& Model & AUC & Shuffle & Gain & $C$ & & Model & AUC & Shuffle & Gain & $C$\\\midrule
+\multicolumn{6}{c}{\textbf{Xela}} & \multicolumn{6}{c}{\textbf{TAC-02}}\\
+&Clock&.840&.840&.000&.500&&Clock&.883&.883&.000&.500\\
+&Level&.831&.736&.095&.626&&Level&.837&.759&.079&.606\\
+&Touch&.842&.722&.120&.636&&Touch&.844&.761&.083&.606\\
+&Both&.931&.852&.079&.657&&Both&.925&.853&.072&.575\\
+&TCN&.734&.584&.149&.672&&TCN&.866&.808&.058&.583\\\midrule
+\multicolumn{6}{c}{\textbf{GelSight Mini}} & \multicolumn{6}{c}{\textbf{9DTact}}\\
+&Clock&.929&.929&.000&.500&&Clock&.911&.911&.000&.500\\
+&Level&.920&.874&.046&.578&&Level&.896&.827&.070&.620\\
+&Touch&.924&.874&.050&.584&&Touch&.900&.832&.068&.627\\
+&Both&.936&.887&.049&.594&&Both&.924&.878&.046&.597\\
+&TCN&.929&.913&.015&.570&&TCN&.919&.900&.019&.560\\\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{A high AUC is possible without sensing.} In Table~\ref{tab:main}, Clock exceeds Touch on three sensors. Even the weakest Clock AUC, 0.840 on Xela, is close to Touch at 0.842. The combined forest has the highest conventional AUC on each sensor. Its gain over Touch ranges from 0.012 to 0.089, while its matched score falls on both TAC-02 and 9DTact. On TAC-02 that decrease occurs on three of four probes.
+
+\textbf{Point rankings can reverse.} On Xela the TCN ranks last by AUC and first by matched concordance. Its AUC falls by 0.149 under reassignment, almost twice the 0.079 drop of Both. On GelSight Mini the TCN loses only 0.015. The Xela matched difference is uncertain ($+.016$, paired 95\% interval $[-.029,.062]$).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.80\textwidth]{matched.pdf}
+\caption{Pair-weighted concordance and 95\% percentile intervals from 1,000 episode resamples within probe. Both endpoints receive the sampled episode multiplicities. Here probes contribute in proportion to their pair counts, unlike Table~\ref{tab:main}. Models remain fixed.}
+\label{fig:matched}
+\end{figure*}
+
+\textbf{Uncertainty matters.} Figure~\ref{fig:matched} pools pairs within each sensor. With equal probe weighting as in Table~\ref{tab:main} and 2,000 paired episode resamples, the 95\% intervals for the matched change from Touch to Both are $[-.019,.060]$, $[-.061,-.001]$, $[-.025,.043]$ and $[-.052,-.008]$ in Table~\ref{tab:support} order. These pointwise intervals condition on fitted models.
+
+\subsection{When does the preferred detector change?}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\linewidth]{bands.pdf}
+\caption{Cross-trial ranking as the time restriction relaxes. Each point reuses the same fitted predictions. The nine positions represent 0, 1, 2, 5, 10, 20, 50, 100 and unrestricted frame differences. All points exclude within-trial pairs.}
+\label{fig:bands}
+\end{figure*}
+The endpoints in Table~\ref{tab:main} differ in two respects. Standard AUC permits comparisons within the same episode and between distant times. To isolate the second change, let $e_i$ denote episode identity and $t_i$ denote frame index. In each test group we form
+\begin{equation}
+\mathcal B_w=\{(i,j)\in P\times N: e_i\ne e_j,\ |t_i-t_j|\le w\},
+\end{equation}
+where $P$ and $N$ are the positive and negative sets. We average $h(s_i,s_j)$ over these pairs and then average probes equally. Each trial has one frame per index, so at zero width we recover Eq.~\ref{eq:matched}. At unlimited width we recover cross-trial AUC. We weight each pair by the product of the two episode multiplicities in 2,000 paired bootstrap draws per probe.
+
+Figure~\ref{fig:bands} shows the change in ranking with fixed scores. On 9DTact, Both minus Touch is $+.024$ with a 95\% interval of $[.014,.035]$ at unlimited width. At five frames it is $-.025$ $[-.044,-.008]$ and at twenty it is $-.015$ $[-.031,-.001]$. The reversal thus extends beyond exact ties in recording time. On TAC-02, the five-frame contrast is $-.023$ $[-.051,.004]$, leaving its sign uncertain. On Xela the TCN leads Both at five frames (.674 versus .655) but trails at unlimited width (.734 versus .931).
+
+\paragraph{Paired change in the value of time.} For each bootstrap draw we subtract the five-frame Both-minus-Touch contrast from the unrestricted contrast. We report 98.75\% percentile intervals for these four changes using a Bonferroni correction across sensors. The gain falls by .074 $[.035,.112]$ on Xela, .104 $[.074,.136]$ on TAC-02 and .049 $[.029,.069]$ on 9DTact when comparisons are restricted. GelSight Mini shows little change (.001 $[-.023,.025]$). The correction covers the four sensors for this exploratory choice of radius. It leaves uncertainty from training and radius selection unquantified.
+
+A five-frame radius corresponds to the length of one eligible annotated onset window. The radius controls which negatives enter the ranking calculation. A wider radius also changes how often each positive contributes, so these exploratory curves describe sensitivity to the comparison set. The physical duration of a frame varies by sensor.
+
+\paragraph{Within-probe folds.} We randomly assign episodes within each probe to five folds and refit both forests across probes on four folds at a time. AUC averages test folds. For $C$, we pool only equal-index pairs from the same probe and test fold, then average probes equally. Both models share 2,000 episode resamples within probe, with folds and predictions fixed. On 9DTact, Both exceeds Touch in AUC (.925 versus .906) but trails in $C$ (.593 versus .620). The paired difference is $-.027$ with a 95\% interval $[-.067,.010]$. All four sensors have negative point differences in $C$ and all four intervals include zero.
+
+\section{Can a threshold trigger in time?}
+
+\label{sec:alarm}
+The matched analysis asks whether two simultaneous scores can be ordered. A feedback system may instead need to issue a first alarm. We test a simple policy that triggers the first time the incipient score strictly exceeds a constant threshold. We include episodes with at least one static frame before the first incipient run and no other preceding stage. This leaves 348 episodes. We omit seven episodes without an incipient label and 50 starting in the incipient stage. Every eligible first incipient run spans exactly five native frames, which can represent different durations across devices. The resulting task measures localization among known events, with no estimate of false alarms on event-free trajectories.
+
+\subsection{A hindsight bound for a fixed score}
+Let $b_i$ denote the maximum score before the first incipient run and $d_i$ its maximum during that run. The first alarm is timely exactly when $b_i\leq \tau<d_i$. For each sensor and held-out probe with $m$ eligible episodes and a permitted early-alarm fraction $\alpha$, we compute
+\begin{equation}
+ H^*(\alpha)=\max_{\tau:\ \sum_i\mathbf{1}[b_i>\tau]\leq\lfloor\alpha m\rfloor}
+ \sum_i\mathbf{1}[b_i\leq\tau<d_i].
+ \label{eq:hstar}
+\end{equation}
+Only the distinct endpoints and a value below all endpoints need checking, since every indicator is constant between them. We select on test labels deliberately to give this policy every advantage. The result bounds empirical hits for the given scores and constraint. It is not an estimate of future performance or a bound on adaptive policies.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\caption{Maximum timely first alarms at a 10\% early-alarm cap in each probe group. Counts sum the four independently optimized thresholds per sensor. The last column varies the cap for Both.}
+\label{tab:alarm}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Sensor & Trials & Clock & Level & Touch & Both & TCN & Both at 5/20\%\\\midrule
+Xela &103&0&1&5&10&0&6 / 10\\
+TAC-02 &100&0&2&3&2&0&2 / 7\\
+GelSight Mini &78&0&5&7&4&9&3 / 8\\
+9DTact &67&0&0&0&0&0&0 / 0\\\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:alarm} reports the bounds. On GelSight Mini, Both attains AUC 0.936 yet has pair-weighted concordance 0.494 against static controls. Even the oracle achieves only four timely alarms in 78 trials. On Xela the TCN has the highest matched point estimate but zero timely triggers at this cap. Ranking at a single index does not protect a policy from an earlier peak anywhere in the static prefix.
+
+\subsection{Nested threshold calibration}
+Reusing predictions from other outer folds can leak information because their training sets include the current test probe. We instead exclude probe $k$ throughout calibration. Within the three remaining probes we train on two and predict the third, rotating the validation probe. We pool these inner predictions and maximize timely hits subject to a 10\% early-alarm cap. Ties favor fewer early alarms and then a higher threshold. We refit on all three probes and apply that threshold unchanged to $k$. We repeat the procedure for Clock, Touch and Both using scikit-learn 1.3.2 for all nested fits. The calibration budget may be exceeded on a new probe.
+
+\begin{table}[t]
+\centering\small
+\caption{First alarms after nested calibration. Each row covers 348 trials. Over counts test groups exceeding the 10\% budget out of 16. Oracle optimizes timely hits on these same refitted scores with the budget enforced separately in every test group.}
+\label{tab:nested}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrrr}\toprule
+Model & Early & Timely & Late & Silent & Over & Oracle\\\midrule
+Clock &34&5&11&298&2&0\\
+Touch &23&4&8&313&4&15\\
+Both &17&3&13&315&2&14\\\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:nested} shows why reporting only timely hits can mislead. Clock records five hits, all in two Xela groups where it fires early in 16 of 25 and 18 of 25 trials. Enforcing the cap in each test group eliminates all five. For Both, the pooled early fraction is only 17/348, yet in one TAC-02 group eight of 25 trials have early alarms. Most trials end without a trigger. The oracle totals here use the nested refits, which can differ from the original forests in Table~\ref{tab:alarm}.
+
+These low counts depend on the short annotated windows, score ties and the strict first-trigger definition. An alarm before the bracket could be useful in practice. Evaluating such anticipation would require an independently justified tolerance and a physical onset reference.
+
+\section{Intervening on the frame counter}
+\label{sec:intervention}
+The comparison bands vary which pairs enter a metric. A complementary experiment holds the evaluation set fixed and changes the input to the detector. Suppose logging starts before the first available tactile measurement. For a frozen scoring function $f$, let $x_{it}$ include the original tactile history of trial $i$. We evaluate
+\begin{equation}
+ s_{it}(d)=f(x_{it},t+d),\quad d\in\{0,5,10,20,40\}.
+\end{equation}
+Each offset is common to all trials. We preserve every tactile vector, history boundary, episode length and label. This isolates sensitivity to the origin of the explicit counter. A physical delay in contact could also change the sensor history. We make no assumption about the frequency of such offsets in use.
+
+\begin{table}[t]
+\centering\small
+\caption{Counter intervention on Both. AUC averages 16 outer groups equally. Alarm counts pool the same 348 trials with fixed thresholds. Changed counts trials switching among the four outcome categories relative to zero offset.}
+\label{tab:offset}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{rrrrrrr}\toprule
+$d$ & AUC & Early & Timely & Late & Silent & Changed\\\midrule
+0 & .9288 & 17 & 3 & 13 & 315 & 0\\
+5 & .9275 & 15 & 1 & 16 & 316 & 15\\
+10 & .9271 & 21 & 4 & 9 & 314 & 23\\
+20 & .9234 & 26 & 1 & 4 & 317 & 28\\
+40 & .9146 & 22 & 2 & 1 & 323 & 35\\\bottomrule
+\end{tabular}
+\end{table}
+We verify that the zero-offset predictions reproduce every stored outer score for Both from Table~\ref{tab:nested}. We then freeze the calibrated thresholds. A trial changes category if its first alarm moves between the early, timely, late and silent outcomes. Changes in firing time within one category receive zero credit. Touch provides an exact negative control because its inputs remain identical for every $d$.
+
+Table~\ref{tab:offset} exposes a difference between two notions of stability. At five samples, the number of silent trials increases by one, yet 15 trials switch categories. At forty samples, 35 trials (10.1\%) switch while mean AUC stays above .91. The timely counts fluctuate between one and four. These small counts support reporting sensitivity of the policy and leave the direction of any change in timely detection uncertain.
+
+\subsection{Can the diagnostic guide model selection?}
+For each outer test probe, we select among Clock, Touch and Both using the two-probe fits of Sec.~\ref{sec:alarm}. Each candidate receives the mean of its three inner validation AUCs or matched concordances. We evaluate the winning candidate after refitting on the three available probes. This tests whether a change of validation criterion carries over to a new probe.
+
+\begin{table}[t]
+\centering\small
+\caption{Nested model selection. Each entry averages held-out matched concordance over four probes. The final column gives the change before rounding when selecting by $C$ instead of AUC.}
+\label{tab:selection}
+\begin{tabular}{lrrr}\toprule
+Sensor & AUC selection & $C$ selection & Change\\\midrule
+Xela & .653 & .631 & $-.023$\\
+TAC-02 & .575 & .596 & $+.022$\\
+GelSight Mini & .570 & .595 & $+.026$\\
+9DTact & .598 & .617 & $+.019$\\\bottomrule
+\end{tabular}
+\end{table}
+AUC selects Both in 12 of 16 groups. Matched selection chooses Touch in 12. The latter raises mean held-out $C$ from .599 to .610 and five-frame concordance from .614 to .627, with an adverse change on Xela (Table~\ref{tab:selection}). Conventional AUC drops from .927 to .894. Even at a forty-frame offset, AUC selection retains higher mean AUC (.905 versus .890). Thus a preference for local discrimination has a measurable cost. These comparisons share training episodes across folds. A paired bootstrap gives a mean difference of $+.011$ with a 95\% interval $[-.007,.030]$ over the 16 groups, $[-.003,.020]$ when the four test-probe indices are resampled as clusters and $[-.0115,.0242]$ when the four sensors are resampled as clusters; 7 of 16 differences are positive (exploratory sign-flip $p=.28$). The mean advantage is compatible with no difference.
+
+\section{Frozen HTT and timing tolerance}
+\label{sec:frozen}
+\subsection{Does the result depend on coarse optical features?}
+We ran the released HTT encoders and shared trunk \cite{htt} with the four-sensor checkpoint from HPT \cite{data}. For each decision, we used the two most recent full-resolution optical frames or 20 most recent taxel vectors, including the current reading. We repeated the first available reading for missing history. The \href{https://github.com/jxbi1010/HTT}{HTT inference library} applies its supplied background and normalization. We mean-pooled the trunk tokens to 192 dimensions and fitted the same three-seed forest as in Section~\ref{sec:control}, without the index. This is a frozen-feature probe with its own preprocessing and head. It does not reproduce the original downstream slip model.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{The first three metrics average probes. The final three columns count timely first alarms across probes at a 10\% early-alarm cap. Exact uses the annotated five frames. Early expands the window five frames to the left. Late expands it five frames to the right.}
+\label{tab:frozen}
+\begin{tabular}{llrrrrrr}
+\toprule
+Sensor & Model & AUC & Shuffle & $C$ & Exact & Early & Late\\\midrule
+Xela & Both & .9310 & .8522 & .6568 & 10 & 11 & 13\\
+ & Frozen HTT & .7092 & .6283 & .5705 & 1 & 2 & 1\\
+TAC-02 & Both & .9252 & .8531 & .5748 & 2 & 8 & 6\\
+ & Frozen HTT & .8543 & .7785 & .5654 & 0 & 2 & 0\\
+GelSight Mini & Both & .9356 & .8866 & .5935 & 4 & 15 & 4\\
+ & Frozen HTT & .8695 & .8585 & .5282 & 7 & 14 & 7\\
+9DTact & Both & .9236 & .8779 & .5973 & 0 & 0 & 0\\
+ & Frozen HTT & .6479 & .6283 & .5177 & 4 & 9 & 7\\\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{The operating rule changes the comparison}
+In Table~\ref{tab:frozen}, the combined forest has higher AUC on all four sensors, yet the frozen probe achieves more exact-window hits on both optical sensors. On 9DTact the comparison is particularly sharp. An AUC of 0.924 yields zero timely hits for Both, while the lower-AUC frozen probe reaches four. The small counts preclude a firm ranking of the two representations.
+
+We recompute the best threshold for each window definition, clipping at recording boundaries. The early expansion reclassifies some previous false alarms as useful warnings and shortens the period exposed to false alarms. Across sensors it increases the bound from 16 to 34 for Both and from 12 to 27 for the frozen probe. The late expansion yields 23 and 15 respectively. Neither convention has a physical guarantee. A late alarm may occur during gross slip, and on short prefixes the early window can start at frame zero. A deployment protocol should specify the acceptable time interval in physical units before comparing models.
+
+\section{Does the clock effect generalize beyond HPT?}
+\label{sec:external}
+\subsection{A second, event-driven uSkin collection}
+We test the same diagnostic on the ARQ-CRISP dataset collected during autonomous pick-and-place \cite{zenha,arq}. One finger of an EZGripper carries a uSkin sensor; 18 pins each report normal and two shear channels at $180$\,Hz on a UR5. The collection contains 90 grasps: three objects, three object poses and ten repetitions per pose. Trials have 234--4,253 frames (228,521 total). We use the supplied event labels \cite{arq}. States 1 and 5 indicate slip. States 0 and 4 indicate no perceived slip, including unheld periods in state 0. We omit release, grasp and other events (2, 3 and 6). This binary task includes slip during motion and while stationary. It tests the evaluation protocol across collections with different targets.
+
+\subsection{What does completed trial length add?}
+We subtract the channel medians over the first 20 raw samples. All models start at index 19, when the reference is available. After filtering, 214,549 frames remain and 27.6\% are positive. Differences use the original sample grid before filtering. We hold out each pose and, separately, each object, with 30 test trials per fold. Each split trains a new histogram gradient boosting classifier per feature set (up to 80 iterations, 31 leaves, seed 17).
+
+Clock receives elapsed index $t$. Tactile uses 54 reference-relative signals and their one- and five-frame differences. Indexed adds $t$ to Tactile. The retrospective control Progress also receives $t/L$, where $L$ is the final raw trial length. At a fixed index, $t/L$ can distinguish trials through their eventual duration. We therefore use Indexed for inference about tactile ranking at matched times.
+
+\begin{table}[t]
+\centering\small
+\caption{ARQ-CRISP results with equal fold weights. Progress uses completed trial length. Shuffle preserves the absolute index within each test fold.}
+\label{tab:external}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrr}\toprule
+Holdout & Model & AUC & Shuffle & $C$\\\midrule
+Pose & Clock & .771 & .771 & .500\\
+ & Tactile & .766 & .662 & .667\\
+ & Indexed & .822 & .697 & .724\\
+ & Progress & .839 & .705 & .749\\\midrule
+Object & Clock & .713 & .713 & .500\\
+ & Tactile & .743 & .652 & .663\\
+ & Indexed & .767 & .676 & .669\\
+ & Progress & .750 & .668 & .660\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\caption{ARQ-CRISP nested selection. Entries are held-out means over three outer groups.}
+\label{tab:extselection}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}\toprule
+ & \multicolumn{2}{c}{AUC selection} & \multicolumn{2}{c}{$C$ selection}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Holdout & $C$ & AUC & $C$ & AUC\\\midrule
+Pose & .637 & .794 & .724 & .822\\
+Object & .642 & .750 & .665 & .753\\\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:external} shows that the direction of the Clock versus Tactile comparison changes with the split. Both paired 95\% intervals include zero. We resample trials within each fold 2,000 times, sharing draws across models and keeping predictions fixed. Indexed improves on Clock by .051 $[.007,.091]$ under pose holdout and .053 $[.007,.099]$ under object holdout. Against Tactile the differences are .056 $[.033,.077]$ and .024 $[-.012,.057]$, respectively.
+
+Giving the model access to final duration raises pose AUC by .018 and reduces object AUC by .017. Even without that information, Indexed attains matched concordance of .724 and .669. A schedule can therefore predict slip while tactile readings still distinguish trials at the same elapsed time. Differences between HPT and ARQ-CRISP also reflect the task, label definitions and fitted classifiers.
+
+\paragraph{Does the reversal replicate?} We repeat the cross-trial comparison with the same five-frame radius (about 28 ms at 180 Hz). On held-out poses, the advantage of Indexed over Tactile is .056 with unrestricted pairs and .057 within five frames. On held-out objects it shrinks from .025 to .006. Paired 95\% intervals for the unrestricted minus local gain span zero in both cases, $[-.024,.020]$ and $[-.016,.053]$. Thus the 9DTact reversal is specific to a subset of the settings tested. The external experiment also illustrates how the audit can identify a gain that persists at similar elapsed times.
+
+\paragraph{Repeating the two diagnostics.} On ARQ-CRISP the index intervention does not reproduce the HPT sensitivity. Adding the same offsets $d$ to Indexed changes mean held-out AUC from .822 to .821 under pose holdout and from .767 to .764 under object holdout at $d=40$; the largest change over all offsets is .001 and .003. Matched concordance changes by less than .0022. We also repeat nested selection among Clock, Tactile and Indexed using the same two inner group fits. Choosing by $C$ raises mean held-out $C$ from .639 to .694 across the six outer groups and raises mean AUC from .772 to .788 (Table~\ref{tab:extselection}). Two of six groups change candidate; in the other four the criteria agree. The gain is concentrated: the Pose3 group contributes .261 of the total .329 increase after AUC selection chooses Clock there; excluding it, the mean change is .014. With six groups this reproduces a direction, not a sampling distribution.
+
+\section{Implications and limits}
+\label{sec:limits}
+\subsection{The difficult comparisons depend on the control class}
+The pooled, pair-weighted Touch score against static frames alone is 0.715 on Xela and 0.506 on GelSight Mini. Against gross slip it is 0.563 and 0.643 respectively. A detector can therefore rank incipient above gross sliding while struggling to tell it apart from static contact. For early intervention, that second comparison deserves explicit reporting.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\caption{Touch sensitivity checks. The first two columns pool eligible pairs by control stage. The last two average probe scores equally, before and after removing the first five indices.}
+\label{tab:sensitivity}
+\begin{tabular}{lrrrr}
+\toprule
+Sensor & Static & Gross & All indices & Index $\geq 5$\\\midrule
+Xela & .715 & .563 & .636 & .636\\
+TAC-02 & .548 & .664 & .606 & .605\\
+GelSight Mini & .506 & .643 & .584 & .627\\
+9DTact & .567 & .664 & .627 & .682\\\bottomrule
+\end{tabular}
+\end{table}
+
+At index zero, 21 GelSight Mini and 29 9DTact trials already carry an incipient label. Removing the first five indices increases optical Touch concordance substantially (Table~\ref{tab:sensitivity}). This restriction removes both truncated histories and challenging cases. It cannot identify which mechanism causes the increase.
+
+\subsection{What a deployment study would need}
+The main HTT results concern one collection and its bracket annotations. The released stages may reflect labeling conventions as well as contact mechanics. The four probes are fixed, the sensors have different sampling grids, and overlapping windows share observations. A randomly selected negative often comes from gross slip. For example, 84,042 of 108,649 Xela frames are gross slip. Pooled incipient average precision for Both is only 0.051 on Xela and 0.067 on TAC-02, despite high ROC AUC. Those precision summaries mix predictions across folds and serve only as prevalence-sensitive context.
+
+For GelSight Mini the paired AUC change for Both versus Touch has a 95\% interval of $[-.003,.030]$, so its direction is uncertain. A follow-up should randomize motion start times, independently annotate physical onset and report alarm lead times at fixed false alarms per trial. The original HTT downstream training protocol remains untested. Our compact image summaries may discard local shear cues. ARQ-CRISP adds a second sensor collection but has only three objects, a generic baseline and binary event labels, not an incipient-stage protocol. Neither study establishes transfer to unseen materials or robots. Model choices were exploratory and no untouched confirmation set was reserved.
+
+\section{Conclusion}
+Restricting comparisons to nearby times reduces the observed gain from adding frame index on three of four sensors. On 9DTact this changes the preferred model. Shifting only the counter also changes individual alarm outcomes despite small changes in mean AUC. Reporting its score alongside matched concordance and the expected AUC after reassignment separates schedule predictability from within-schedule discrimination. On HPT the combined model has limited first-alarm utility even with hindsight; on ARQ-CRISP we can measure how access to the completed recording changes the result. A pre-registered time tolerance and physical onset reference are needed before using these scores to trigger an intervention.
+
+\paragraph{Reproducibility.} The accompanying code includes fold assignments, frame-level scores, inner calibration predictions and scripts for the paired intervals. We verify that Clock has zero shuffle gain and matched concordance of 0.5 in every probe, and that zero-width cross-trial comparisons reproduce the original matched scores.
+
+{\small
+
+\bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+\end{document}
+
