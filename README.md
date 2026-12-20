@@ -4,6 +4,8 @@
 
 触觉滑移检测的时间偏差审计
 
+**Author:** 陈宇恒 (Yuheng Chen) · **Affiliation:** 北京邮电大学 (Beijing University of Posts and Telecommunications)
+
 The project studies recording-time effects in tactile slip detection, model ranking and first-alarm timing. The manuscript title is *How Much Can a Frame Index Predict? A Timing Audit of Tactile Slip Detection*.
 
 [Paper PDF — CVPR 2026 review format](TACT.pdf) · [Clean reading PDF](TACT-preprint.pdf) · [LaTeX source](reproduction/cvpr2026/main.tex) · [Full reproduction guide](reproduction/README.md)
