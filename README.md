@@ -6,7 +6,7 @@
 
 The project studies recording-time effects in tactile slip detection, model ranking and first-alarm timing. The manuscript title is *How Much Can a Frame Index Predict? A Timing Audit of Tactile Slip Detection*.
 
-[Paper PDF](TACT.pdf) · [LaTeX source](reproduction/cvpr2026/main.tex) · [Full reproduction guide](reproduction/README.md)
+[Paper PDF — CVPR 2026 review format](TACT.pdf) · [Clean reading PDF](TACT-preprint.pdf) · [LaTeX source](reproduction/cvpr2026/main.tex) · [Full reproduction guide](reproduction/README.md)
 
 ## Run
 
@@ -19,7 +19,8 @@ The supplied predictions allow verification without a GPU or original recording 
 
 ## Contents
 
-- TACT.pdf contains the eight-page manuscript in the CVPR 2026 review template.
+- TACT.pdf is the eight-page manuscript in the CVPR 2026 anonymous review layout. The blue line numbers, masked Paper ID and anonymous author block are the official double-blind format, not a blank template.
+- TACT-preprint.pdf is the same manuscript as a clean reading copy without review line numbers.
 - reproduction/ contains analysis scripts, predictions, episode IDs, labels and result tables.
 - reproduction/cvpr2026/ contains the LaTeX source and vector figures.
 
